@@ -3,6 +3,7 @@
     android:accessibilityEventTypes="typeAllMask"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canPerformGestures="true"
-    android:description="Nova AI Screen Lock Service"
+    android:description="@string/accessibility_desc"
+    
     
     android:notificationTimeout="100" />
