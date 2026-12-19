@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
@@ -34,7 +36,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val spokenText = matches?.firstOrNull()
             if (!spokenText.isNullOrBlank()) {
                 handleUserCommand(spokenText)
+            } else {
+                statusText.text = "কিছু শুনতে পাইনি, আবার চেষ্টা করো"
             }
+        } else {
+            statusText.text = "কথা বলতে নিচের বাটনে ট্যাপ করো"
         }
     }
 
@@ -43,14 +49,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         tts = TextToSpeech(this, this)
 
-        // মেইন ডার্ক ব্যাকগ্রাউন্ড লেআউট
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0D1117"))
             setPadding(48, 80, 48, 64)
         }
 
-        // টাইটেল
         val title = TextView(this).apply {
             text = "✦ NOVA AI"
             textSize = 26f
@@ -60,17 +64,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(title)
 
-        // স্ট্যাটাস টেক্সট
         statusText = TextView(this).apply {
-            text = "কথা বলতে নিচের বাটনে ট্যাপ করো"
+            text = "● অনলাইন • কথা বলতে নিচের বাটনে ট্যাপ করো"
             textSize = 14f
-            setTextColor(Color.parseColor("#8B949E"))
+            setTextColor(Color.parseColor("#3FB950"))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 40)
         }
         root.addView(statusText)
 
-        // চ্যাট লগ (স্ক্রল করা যাবে)
         val scrollView = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -95,7 +97,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         scrollView.addView(chatLog)
         root.addView(scrollView)
 
-        // মাইক বাটন
         val micButton = Button(this).apply {
             text = "🎤  কথা বলুন"
             textSize = 18f
@@ -132,6 +133,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceInput() {
+        statusText.text = "● শুনছি... বাংলায় বলো"
+        statusText.setTextColor(Color.parseColor("#58A6FF"))
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-IN")
@@ -140,6 +143,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             voiceLauncher.launch(intent)
         } catch (e: Exception) {
+            statusText.text = "● ভয়েস সার্ভিস পাওয়া যায়নি"
             addMessage("Nova", "তোমার ফোনে ভয়েস রিকগনিশন পাওয়া যায়নি।")
         }
     }
@@ -149,37 +153,96 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val cmd = input.lowercase()
 
         val reply = when {
-            cmd.contains("হ্যালো") || cmd.contains("হাই") || cmd.contains("hello") ->
+            cmd.contains("ডেভলপ") || cmd.contains("ডেভেলপ") || cmd.contains("বানিয়েছে") || cmd.contains("তৈরি করেছে") || cmd.contains("মালিক") -> {
+                statusText.text = "● উত্তর দিচ্ছি..."
+                "আমাকে তৈরি করেছেন রফিকুল খান! আমি তার নিজের তৈরি পার্সোনাল এআই অ্যাসিস্ট্যান্ট।"
+            }
+
+            cmd.contains("স্ক্রিন লক") || cmd.contains("লক করো") || cmd.contains("screen lock") || cmd.contains("ফোন লক") -> {
+                val service = NovaAccessibilityService.instance
+                if (service != null) {
+                    statusText.text = "● স্ক্রিন লক করছি..."
+                    service.lockScreen()
+                    "ঠিক আছে, স্ক্রিন লক করে দিচ্ছি।"
+                } else {
+                    statusText.text = "● Accessibility পারমিশন দরকার"
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    "স্ক্রিন লক করার জন্য ফোনের সেটিংস থেকে Nova AI-এর Accessibility পারমিশন অন করে দাও।"
+                }
+            }
+
+            cmd.contains("হ্যালো") || cmd.contains("হাই") || cmd.contains("hello") -> {
+                statusText.text = "● অনলাইন"
                 "হ্যালো! বলো, আমি Nova, তোমার জন্য কী করতে পারি?"
+            }
 
-            cmd.contains("নাম") ->
-                "আমার নাম Nova AI। আমি তোমার নিজের তৈরি পার্সোনাল অ্যাসিস্ট্যান্ট!"
+            cmd.contains("নাম") -> {
+                statusText.text = "● অনলাইন"
+                "আমার নাম Nova AI। আমি রফিকুল খানের তৈরি পার্সোনাল অ্যাসিস্ট্যান্ট!"
+            }
 
-            cmd.contains("কেমন আছ") ->
+            cmd.contains("কেমন আছ") -> {
+                statusText.text = "● অনলাইন"
                 "আমি একদম দারুণ আছি! তুমি কেমন আছ?"
+            }
 
             cmd.contains("সময়") || cmd.contains("কটা বাজে") || cmd.contains("time") -> {
                 val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
+                statusText.text = "● সময়: $time"
                 "এখন সময় $time"
             }
 
             cmd.contains("তারিখ") || cmd.contains("আজকে") || cmd.contains("date") -> {
                 val date = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date())
+                statusText.text = "● তারিখ: $date"
                 "আজকের তারিখ $date"
             }
 
             cmd.contains("youtube") || cmd.contains("ইউটিউব") -> {
-                val ytIntent = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
-                    ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))
-                startActivity(ytIntent)
+                statusText.text = "● YouTube খুলছি..."
+                openApp("com.google.android.youtube", "https://www.youtube.com")
                 "ঠিক আছে, ইউটিউব খুলে দিচ্ছি।"
             }
 
-            else -> "তুমি বলেছ: $input। আমি এখনো শিখছি, খুব তাড়াতাড়ি আরও স্মার্ট হবো!"
+            cmd.contains("whatsapp") || cmd.contains("হোয়াটসঅ্যাপ") -> {
+                statusText.text = "● WhatsApp খুলছি..."
+                openApp("com.whatsapp", "https://www.whatsapp.com")
+                "হোয়াটসঅ্যাপ খুলে দিচ্ছি।"
+            }
+
+            cmd.contains("facebook") || cmd.contains("ফেসবুক") -> {
+                statusText.text = "● Facebook খুলছি..."
+                openApp("com.facebook.katana", "https://www.facebook.com")
+                "ফেসবুক খুলে দিচ্ছি।"
+            }
+
+            cmd.contains("chrome") || cmd.contains("ক্রোম") -> {
+                statusText.text = "● Chrome খুলছি..."
+                openApp("com.android.chrome", "https://www.google.com")
+                "ক্রোম ব্রাউজার খুলে দিচ্ছি।"
+            }
+
+            cmd.contains("camera") || cmd.contains("ক্যামেরা") -> {
+                statusText.text = "● ক্যামেরা খুলছি..."
+                startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+                "ক্যামেরা খুলে দিচ্ছি।"
+            }
+
+            else -> {
+                statusText.text = "● অনলাইন • নতুন কমান্ডের জন্য প্রস্তুত"
+                "তুমি বলেছ: $input। আমি এখনো শিখছি, খুব তাড়াতাড়ি আরও স্মার্ট হবো!"
+            }
         }
 
+        statusText.setTextColor(Color.parseColor("#3FB950"))
         addMessage("Nova", reply)
         speak(reply)
+    }
+
+    private fun openApp(packageName: String, fallbackUrl: String) {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))
+        startActivity(intent)
     }
 
     private fun addMessage(sender: String, message: String) {
