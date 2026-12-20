@@ -163,17 +163,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     result != TextToSpeech.LANG_NOT_SUPPORTED
 
             if (isTtsReady) {
-                val bestFemaleVoice = tts.voices?.firstOrNull { voice ->
-                    voice.locale.language == "bn" &&
-                    (voice.name.contains("bnf", ignoreCase = true) ||
-                     voice.name.contains("female", ignoreCase = true) ||
-                     voice.name.contains("network", ignoreCase = true))
-                }
-                if (bestFemaleVoice != null) {
-                    tts.voice = bestFemaleVoice
-                }
-
-                tts.setPitch(1.08f)
+        
+                tts.setPitch(1.25f)
                 tts.setSpeechRate(0.95f)
             }
         }
