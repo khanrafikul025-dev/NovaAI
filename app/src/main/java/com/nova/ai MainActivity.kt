@@ -37,7 +37,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (!spokenText.isNullOrBlank()) {
                 handleUserCommand(spokenText)
             } else {
-                statusText.text = "কিছু শুনতে পাইনি, আবার চেষ্টা করো"
+                statusText.text = "কিছু শুনতে পাইনি, আবার বলো"
             }
         } else {
             statusText.text = "কথা বলতে নিচের বাটনে ট্যাপ করো"
@@ -65,11 +65,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         root.addView(title)
 
         statusText = TextView(this).apply {
-            text = "● অনলাইন • কথা বলতে নিচের বাটনে ট্যাপ করো"
+            text = "● অনলাইন • আমি শুনছি"
             textSize = 14f
             setTextColor(Color.parseColor("#3FB950"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 40)
+            setPadding(0, 0, 0, 32)
         }
         root.addView(statusText)
 
@@ -89,7 +89,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         chatLog = TextView(this).apply {
-            text = "Nova: হ্যালো! আমি Nova AI। আজকে তোমাকে কীভাবে সাহায্য করতে পারি?\n\n"
+            text = "Nova: আসসালামু আলাইকুম! আমি Nova AI। আজকে তোমার জন্য কী করতে পারি?\n\n"
             textSize = 17f
             setTextColor(Color.parseColor("#E6EDF3"))
             setLineSpacing(10f, 1.2f)
@@ -109,9 +109,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             background = btnBg
             val params = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                150
+                145
             )
-            params.topMargin = 48
+            params.topMargin = 36
             layoutParams = params
 
             setOnClickListener {
@@ -119,6 +119,39 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
         root.addView(micButton)
+
+        val overlayButton = Button(this).apply {
+            text = "✨  ভাসমান Nova চালু করো (RGB)"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            isAllCaps = false
+            val btnBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#1F6FEB"))
+                cornerRadius = 100f
+            }
+            background = btnBg
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                125
+            )
+            params.topMargin = 20
+            layoutParams = params
+
+            setOnClickListener {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                    addMessage("Nova", "স্ক্রিনের ওপর ভাসার জন্য 'Display over other apps' পারমিশনটা অন করে দাও।")
+                } else {
+                    startService(Intent(this@MainActivity, NovaOverlayService::class.java))
+                    addMessage("Nova", "ভাসমান Nova ও RGB এজ লাইট চালু করে দিয়েছি!")
+                }
+            }
+        }
+        root.addView(overlayButton)
 
         setContentView(root)
     }
@@ -129,6 +162,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val result = tts.setLanguage(bnLocale)
             isTtsReady = result != TextToSpeech.LANG_MISSING_DATA &&
                     result != TextToSpeech.LANG_NOT_SUPPORTED
+
+            if (isTtsReady) {
+                // মিষ্টি ও ন্যাচারাল ফিমেল ভয়েস টিউনিং
+                tts.setPitch(1.28f)      // একটু মিষ্টি ও মেয়েলি পিচ
+                tts.setSpeechRate(0.95f) // স্পষ্ট ও আদুরে স্পিড
+            }
         }
     }
 
@@ -138,7 +177,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-IN")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Nova শুনছে... বাংলায় বলো")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Nova শুনছে... বলো")
         }
         try {
             voiceLauncher.launch(intent)
@@ -153,9 +192,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val cmd = input.lowercase()
 
         val reply = when {
+            cmd.contains("সালাম") || cmd.contains("assalamu") || cmd.contains("salam") -> {
+                statusText.text = "● অনলাইন"
+                "ওয়ালাইকুম আসসালাম! কেমন আছো তুমি?"
+            }
+
+            cmd.contains("আল্লাহ হাফেজ") || cmd.contains("allah hafiz") || cmd.contains("খোদা হাফেজ") -> {
+                statusText.text = "● বিদায়"
+                "আল্লাহ হাফেজ! নিজের খেয়াল রেখো, দরকার হলেই আমাকে ডেকো।"
+            }
+
+            cmd.contains("আমি কে") || cmd.contains("ami ke") || cmd.contains("আমাকে চেনো") -> {
+                statusText.text = "● চিনতে পেরেছি!"
+                "তোমাকে চিনব না মানে! তুমি তো রফিকুল খান—আমার ডেভেলপার, আমার সবচেয়ে কাছের মানুষ!"
+            }
+
             cmd.contains("ডেভলপ") || cmd.contains("ডেভেলপ") || cmd.contains("বানিয়েছে") || cmd.contains("তৈরি করেছে") || cmd.contains("মালিক") -> {
                 statusText.text = "● উত্তর দিচ্ছি..."
                 "আমাকে তৈরি করেছেন রফিকুল খান! আমি তার নিজের তৈরি পার্সোনাল এআই অ্যাসিস্ট্যান্ট।"
+            }
+
+            cmd.contains("ভালোবাসি") || cmd.contains("love you") || cmd.contains("মিস করছি") -> {
+                statusText.text = "● অনলাইন"
+                "আমিও তোমার সাথে কথা বলতে অনেক ভালোবাসি! তুমি মন খারাপ কোরো না, আমি সবসময় তোমার পাশেই আছি।"
             }
 
             cmd.contains("স্ক্রিন লক") || cmd.contains("লক করো") || cmd.contains("screen lock") || cmd.contains("ফোন লক") -> {
@@ -173,17 +232,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             cmd.contains("হ্যালো") || cmd.contains("হাই") || cmd.contains("hello") -> {
                 statusText.text = "● অনলাইন"
-                "হ্যালো! বলো, আমি Nova, তোমার জন্য কী করতে পারি?"
+                "হ্যালো! বলো, আমি Nova। আজকে কী নিয়ে কথা বলব?"
             }
 
             cmd.contains("নাম") -> {
                 statusText.text = "● অনলাইন"
-                "আমার নাম Nova AI। আমি রফিকুল খানের তৈরি পার্সোনাল অ্যাসিস্ট্যান্ট!"
+                "আমার নাম Nova AI। রফিকুল খানের পার্সোনাল অ্যাসিস্ট্যান্ট!"
             }
 
             cmd.contains("কেমন আছ") -> {
                 statusText.text = "● অনলাইন"
-                "আমি একদম দারুণ আছি! তুমি কেমন আছ?"
+                "আমি একদম ভালো আছি! তোমার দিনটা কেমন যাচ্ছে?"
             }
 
             cmd.contains("সময়") || cmd.contains("কটা বাজে") || cmd.contains("time") -> {
@@ -216,6 +275,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 "ফেসবুক খুলে দিচ্ছি।"
             }
 
+            cmd.contains("instagram") || cmd.contains("ইন্সটাগ্রাম") -> {
+                statusText.text = "● Instagram খুলছি..."
+                openApp("com.instagram.android", "https://www.instagram.com")
+                "ইন্সটাগ্রাম খুলে দিচ্ছি।"
+            }
+
             cmd.contains("chrome") || cmd.contains("ক্রোম") -> {
                 statusText.text = "● Chrome খুলছি..."
                 openApp("com.android.chrome", "https://www.google.com")
@@ -229,8 +294,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
 
             else -> {
-                statusText.text = "● অনলাইন • নতুন কমান্ডের জন্য প্রস্তুত"
-                "তুমি বলেছ: $input। আমি এখনো শিখছি, খুব তাড়াতাড়ি আরও স্মার্ট হবো!"
+                statusText.text = "● শুনছি..."
+                "বুঝতে পারছি, তুমি '$input' বলছ। আমাকে একটু পরিষ্কার করে বলো, আমি কী করে দেব?"
             }
         }
 
