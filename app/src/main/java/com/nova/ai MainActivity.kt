@@ -155,7 +155,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         setContentView(root)
     }
-
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val bnLocale = Locale("bn", "IN")
@@ -164,14 +163,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     result != TextToSpeech.LANG_NOT_SUPPORTED
 
             if (isTtsReady) {
-                // মিষ্টি ও ন্যাচারাল ফিমেল ভয়েস টিউনিং
-                tts.setPitch(1.28f)      // একটু মিষ্টি ও মেয়েলি পিচ
-                tts.setSpeechRate(0.95f) // স্পষ্ট ও আদুরে স্পিড
+                val bestFemaleVoice = tts.voices?.firstOrNull { voice ->
+                    voice.locale.language == "bn" &&
+                    (voice.name.contains("bnf", ignoreCase = true) ||
+                     voice.name.contains("female", ignoreCase = true) ||
+                     voice.name.contains("network", ignoreCase = true))
+                }
+                if (bestFemaleVoice != null) {
+                    tts.voice = bestFemaleVoice
+                }
+
+                tts.setPitch(1.08f)
+                tts.setSpeechRate(0.95f)
             }
         }
     }
 
     private fun startVoiceInput() {
+
         statusText.text = "● শুনছি... বাংলায় বলো"
         statusText.setTextColor(Color.parseColor("#58A6FF"))
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
