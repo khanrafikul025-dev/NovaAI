@@ -137,6 +137,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         // TTS সেটআপ
         tts = TextToSpeech(this, this)
+        val wakeIntent = Intent(this, NovaWakeService::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            startForegroundService(wakeIntent)
+        } else {
+            startService(wakeIntent)
+        }
 
         // Speech Recognizer সেটআপ
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
