@@ -213,14 +213,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onStart(utteranceId: String?) {
                     isSpeaking = true
                     runOnUiThread {
-                        characterView.setTalking(true)
                         stopListening()
                     }
                 }
                 override fun onDone(utteranceId: String?) {
                     isSpeaking = false
-                    runOnUiThread {
-                        characterView.setTalking(false)
+                    runOnUiThread {                    
                         if (isActivityActive) {
                             handler.postDelayed({ startListening() }, 900)
                         }
@@ -228,10 +226,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 override fun onError(utteranceId: String?) {
                     isSpeaking = false
-                    runOnUiThread { characterView.setTalking(false) }
                 }
             })
-        }
     }
 
     private fun setupRecognizer() {
