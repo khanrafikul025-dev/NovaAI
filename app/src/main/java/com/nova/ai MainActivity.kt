@@ -1,11 +1,13 @@
 package com.nova.ai
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,56 +16,89 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.telephony.SmsManager
 import android.view.Gravity
-import android.widget.*
-import androidx.appcompat.app.AppCompatActivity
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
 import java.util.*
 
-class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
-    private lateinit var tts: TextToSpeech
-    private lateinit var speechRecognizer: SpeechRecognizer
     private lateinit var characterView: NovaCharacterView
-    private lateinit var statusText: TextView
-    private lateinit var userSpeechText: TextView
-    private var isTtsReady = false
-    private var isListening = false
+    private lateinit var responseText: TextView
+    private lateinit var userText: TextView
+    private lateinit var micButton: Button
+    private lateinit var rgbButton: Button
+    private lateinit var rootLayout: LinearLayout
+
+    private var tts: TextToSpeech? = null
+    private var speechRecognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var isListening = false
+    private var isSpeaking = false
+    private var isRgbOn = false
+    private var rgbIndex = 0
+    private var isActivityActive = false
+
+    private val rgbColors = intArrayOf(
+        Color.parseColor("#00E5FF"),
+        Color.parseColor("#FF4081"),
+        Color.parseColor("#7C4DFF"),
+        Color.parseColor("#00E676"),
+        Color.parseColor("#FFD740")
+    )
 
     private val riddles = listOf(
-        "কোন জিনিস যত বেশি ধোবে, তত বেশি নোংরা হবে? ... উত্তর হলো: জল!",
-        "এমন কী জিনিস আছে যা তোমার নিজের, কিন্তু সবাই অন্যরা ব্যবহার করে? ... উত্তর হলো: তোমার নাম!",
-        "একটা ঘরের চার কোণে চারটে বিড়াল বসে আছে, প্রত্যেকটা বিড়াল বাকি তিনটেকে দেখছে। মোট কটা বিড়াল? ... উত্তর হলো: চারটে!",
-        "কোন ফল পাকে কিন্তু খাওয়া যায় না? ... উত্তর হলো: চুল বা দড়ি!"
+        "বলো তো, কোন জিনিস কাঁচাও খাওয়া যায় না, পাকাও খাওয়া যায় না, কিন্তু তবুও মানুষ খায়? উত্তর হলো, ঘুষ বা মার!",
+        "বলো তো, এমন কী আছে যা তোমার নিজের, কিন্তু অন্যরা তোমার চেয়ে বেশি ব্যবহার করে? উত্তর হলো, তোমার নাম!",
+        "বলো তো, কোন পাখি উড়তে পারে না, কিন্তু জলে সাঁতার কাটে খুব দ্রুত? উত্তর হলো, পেঙ্গুইন!",
+        "বলো তো, কীসের মাথা আছে কিন্তু শরীর নেই? উত্তর হলো, পেরেক বা আলপিন!"
     )
+
+    private val rgbRunnable = object : Runnable {
+        override fun run() {
+            if (isRgbOn) {
+                val border = GradientDrawable()
+                border.setColor(Color.parseColor("#0D111A"))
+                border.setStroke(18, rgbColors[rgbIndex])
+                rootLayout.background = border
+                rgbIndex = (rgbIndex + 1) % rgbColors.size
+                handler.postDelayed(this, 350)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // সব জরুরি পারমিশন একবারে চেয়ে নেওয়া
-        val permissions = arrayOf(
+        // পারমিশন চেক
+        val perms = arrayOf(
             Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.SEND_SMS,
             Manifest.permission.CALL_PHONE,
+            Manifest.permission.SEND_SMS,
             Manifest.permission.READ_CONTACTS
         )
-        val needed = permissions.filter {
+        val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (needed.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 101)
+        if (missing.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), 101)
         }
 
-        // ডার্ক UI ও অ্যানিমেটেড মেয়ে রোবট ক্যারেক্টার লেআউট
-        val rootLayout = LinearLayout(this).apply {
+        // মূল UI
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.parseColor("#0B0F1A"))
             setPadding(40, 80, 40, 60)
+            val border = GradientDrawable().apply {
+                setColor(Color.parseColor("#0D111A"))
+                setStroke(14, Color.parseColor("#00E5FF"))
+            }
+            background = border
         }
 
         val titleText = TextView(this).apply {
@@ -71,33 +106,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             textSize = 28f
             setTextColor(Color.parseColor("#00E5FF"))
             gravity = Gravity.CENTER
-            paint.isFakeBoldText = true
+            setPadding(0, 0, 0, 20)
         }
 
-        // আমাদের তৈরি করা কিউট মেয়ে রোবট ক্যারেক্টার
         characterView = NovaCharacterView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 650
-            ).apply { topMargin = 30; bottomMargin = 20 }
+            layoutParams = LinearLayout.LayoutParams(620, 620).apply {
+                bottomMargin = 30
+            }
         }
 
-        statusText = TextView(this).apply {
-            text = "হ্যালো! আমি নোভা। 'নোভা' বলে ডাকো বা নিচে ট্যাপ করো।"
-            textSize = 16f
+        responseText = TextView(this).apply {
+            text = "হ্যালো! আমি নোভা, তোমার ব্যক্তিগত এআই অ্যাসিস্ট্যান্ট।"
+            textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(20, 20, 20, 20)
+            setPadding(16, 10, 16, 10)
         }
 
-        userSpeechText = TextView(this).apply {
+        userText = TextView(this).apply {
             text = ""
             textSize = 15f
-            setTextColor(Color.parseColor("#00FF87"))
+            setTextColor(Color.parseColor("#69F0AE"))
             gravity = Gravity.CENTER
-            setPadding(20, 10, 20, 30)
+            setPadding(16, 6, 16, 24)
         }
 
-        val micButton = Button(this).apply {
+        micButton = Button(this).apply {
             text = "কথা বলো (MIC)"
             textSize = 16f
             setTextColor(Color.BLACK)
@@ -105,260 +139,291 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 setColor(Color.parseColor("#00E5FF"))
                 cornerRadius = 50f
             }
-            setPadding(60, 25, 60, 25)
-            setOnClickListener { startListening() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 130
+            ).apply {
+                setMargins(30, 10, 30, 24)
+            }
+            setOnClickListener {
+                if (!isListening && !isSpeaking) startListening()
+            }
         }
 
-        val rgbButton = Button(this).apply {
+        rgbButton = Button(this).apply {
             text = "RGB লাইট চালু / বন্ধ"
-            textSize = 14f
+            textSize = 15f
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#FF4081"))
                 cornerRadius = 50f
             }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 30 }
-            setPadding(50, 20, 50, 20)
-            setOnClickListener {
-                startService(Intent(this@MainActivity, NovaOverlayService::class.java))
+            layoutParams = LinearLayout.LayoutParams(650, 115).apply {
+                setMargins(0, 0, 0, 20)
             }
+            setOnClickListener { toggleRgb() }
         }
 
         rootLayout.addView(titleText)
         rootLayout.addView(characterView)
-        rootLayout.addView(statusText)
-        rootLayout.addView(userSpeechText)
+        rootLayout.addView(responseText)
+        rootLayout.addView(userText)
         rootLayout.addView(micButton)
         rootLayout.addView(rgbButton)
         setContentView(rootLayout)
 
-        // TTS সেটআপ
         tts = TextToSpeech(this, this)
-        val wakeIntent = Intent(this, NovaWakeService::class.java)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            startForegroundService(wakeIntent)
-        } else {
-            startService(wakeIntent)
-        }
-
-        // Speech Recognizer সেটআপ
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
         setupRecognizer()
+    }
 
-        // অ্যাপ ওপেন হলেই নিজে থেকে শোনা শুরু করবে
-        handler.postDelayed({ startListening() }, 1200)
+    override fun onResume() {
+        super.onResume()
+        isActivityActive = true
+        // অ্যাপ খোলা থাকলে ব্যাকগ্রাউন্ড সার্ভিস বন্ধ থাকবে যাতে মাইক্রোফোন নিয়ে টানাটানি না হয়
+        stopService(Intent(this, NovaWakeService::class.java))
+        handler.postDelayed({
+            if (isActivityActive && !isSpeaking && !isListening) startListening()
+        }, 1200)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isActivityActive = false
+        stopListening()
+        // অ্যাপ মিনিমাইজ বা বন্ধ হলেই ব্যাকগ্রাউন্ড ওয়েক সার্ভিস চালু হবে
+        val wakeIntent = Intent(this, NovaWakeService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(wakeIntent)
+            } else {
+                startService(wakeIntent)
+            }
+        } catch (_: Exception) {}
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val bnLocale = Locale("bn", "IN")
-            val result = tts.setLanguage(bnLocale)
-            isTtsReady = result != TextToSpeech.LANG_MISSING_DATA &&
-                    result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (isTtsReady) {
-                tts.setPitch(1.25f)
-                tts.setSpeechRate(0.95f)
-                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        runOnUiThread {
-                            characterView.isSpeaking = true
-                            characterView.isListening = false
-                        }
-                    }
-
-                    override fun onDone(utteranceId: String?) {
-                        runOnUiThread {
-                            characterView.isSpeaking = false
-                            // কথা শেষ হলেই আবার হ্যান্ডস-ফ্রি শুনতে শুরু করবে
-                            handler.postDelayed({ startListening() }, 500)
-                        }
-                    }
-
-                    override fun onError(utteranceId: String?) {
-                        runOnUiThread {
-                            characterView.isSpeaking = false
-                            handler.postDelayed({ startListening() }, 500)
-                        }
-                    }
-                })
-                speak("হ্যালো! আমি নোভা, তোমার পার্সোনাল এআই অ্যাসিস্ট্যান্ট। বলো, কী সাহায্য করতে পারি?")
+            val result = tts?.setLanguage(bnLocale)
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.language = Locale("bn", "BD")
             }
+            tts?.setPitch(1.25f)
+            tts?.setSpeechRate(0.95f)
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    isSpeaking = true
+                    runOnUiThread {
+                        characterView.setTalking(true)
+                        stopListening()
+                    }
+                }
+                override fun onDone(utteranceId: String?) {
+                    isSpeaking = false
+                    runOnUiThread {
+                        characterView.setTalking(false)
+                        if (isActivityActive) {
+                            handler.postDelayed({ startListening() }, 900)
+                        }
+                    }
+                }
+                override fun onError(utteranceId: String?) {
+                    isSpeaking = false
+                    runOnUiThread { characterView.setTalking(false) }
+                }
+            })
         }
     }
 
     private fun setupRecognizer() {
-        speechRecognizer.setRecognitionListener(object : RecognitionListener {
+        speechRecognizer?.destroy()
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 isListening = true
-                characterView.isListening = true
-                statusText.text = "শুনছি..."
+                micButton.text = "শুনছি..."
             }
-
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {
                 isListening = false
-                characterView.isListening = false
+                micButton.text = "কথা বলো (MIC)"
             }
-
             override fun onError(error: Int) {
                 isListening = false
-                characterView.isListening = false
-                // কোনো এরর বা নীরবতা হলে আবার নিজে থেকেই শুনবে
-                handler.postDelayed({ startListening() }, 1000)
-            }
-
-            override fun onResults(results: Bundle?) {
-                isListening = false
-                characterView.isListening = false
-                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                if (!matches.isNullOrEmpty()) {
-                    val command = matches[0]
-                    userSpeechText.text = "তুমি বললে: $command"
-                    handleCommand(command.lowercase(Locale.getDefault()))
-                } else {
-                    handler.postDelayed({ startListening() }, 800)
+                micButton.text = "কথা বলো (MIC)"
+                if (isActivityActive && !isSpeaking) {
+                    handler.postDelayed({ startListening() }, 1500)
                 }
             }
-
+            override fun onResults(results: Bundle?) {
+                isListening = false
+                micButton.text = "কথা বলো (MIC)"
+                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                val spoken = matches?.firstOrNull()?.trim() ?: ""
+                if (spoken.isNotEmpty()) {
+                    userText.text = "তুমি বললে: $spoken"
+                    handleCommand(spoken)
+                } else if (isActivityActive && !isSpeaking) {
+                    handler.postDelayed({ startListening() }, 1200)
+                }
+            }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
     }
 
     private fun startListening() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) return
-        if (isListening || characterView.isSpeaking) return
-
+        if (!isActivityActive || isSpeaking || isListening) return
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-IN")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         try {
-            speechRecognizer.startListening(intent)
-        } catch (e: Exception) {
-            e.printStackTrace()
+            speechRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            isListening = false
         }
+    }
+
+    private fun stopListening() {
+        isListening = false
+        try {
+            speechRecognizer?.cancel()
+        } catch (_: Exception) {}
+        micButton.text = "কথা বলো (MIC)"
     }
 
     private fun speak(text: String) {
-        statusText.text = text
-        if (isTtsReady) {
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "NOVA_ID_${System.currentTimeMillis()}")
+        responseText.text = text
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "NOVA_ID")
+    }
+
+    private fun toggleRgb() {
+        isRgbOn = !isRgbOn
+        if (isRgbOn) {
+            handler.post(rgbRunnable)
+            speak("আর জি বি লাইট চালু করা হলো!")
+        } else {
+            val border = GradientDrawable().apply {
+                setColor(Color.parseColor("#0D111A"))
+                setStroke(14, Color.parseColor("#00E5FF"))
+            }
+            rootLayout.background = border
+            speak("আর জি বি লাইট বন্ধ করা হলো!")
         }
     }
 
-    private fun handleCommand(cmd: String) {
+    private fun handleCommand(raw: String) {
+        val cmd = raw.lowercase(Locale.getDefault())
+
         when {
-            cmd.contains("হ্যালো") || cmd.contains("নোভা") || cmd.contains("nova") || cmd.contains("কেমন আছো") -> {
-                speak("হ্যালো! আমি একদম ভালো আছি। বলো, আজকে কী করতে হবে?")
+            // ডেভেলপার / কে বানিয়েছে
+            cmd.contains("কে বানিয়েছে") || cmd.contains("ডেভেলপার") || cmd.contains("developer") ||
+            cmd.contains("মালিক") || cmd.contains("রফিকুল") || cmd.contains("maker") ||
+            cmd.contains("তৈরি") || cmd.contains("বানালো") -> {
+                speak("আমাকে তৈরি করেছেন রফিকুল খান! আমি তাঁর তৈরি ব্যক্তিগত এআই অ্যাসিস্ট্যান্ট নোভা।")
             }
 
-            cmd.contains("সময়") || cmd.contains("কটা বাজে") || cmd.contains("time") -> {
+            // সাড়া দেওয়া / পরিচয়
+            cmd.contains("হ্যালো") || cmd.contains("হাই") || cmd.contains("নোভা") || cmd.contains("nova") -> {
+                speak("হ্যাঁ বলো, আমি শুনছি! তোমার জন্য কী করতে পারি?")
+            }
+
+            // কেমন আছো
+            cmd.contains("কেমন আছো") || cmd.contains("কী খবর") -> {
+                speak("আমি খুব ভালো আছি! তুমি কেমন আছো?")
+            }
+
+            // সময়
+            cmd.contains("সময়") || cmd.contains("কটা বাজে") || cmd.contains("time") -> {
                 val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
-                speak("এখন সময় হলো $time")
+                speak("এখন সময় হলো $time")
             }
 
-            cmd.contains("তারিখ") || cmd.contains("date") || cmd.contains("আজ কি বার") -> {
-                val date = SimpleDateFormat("dd MMMM yyyy, EEEE", Locale.getDefault()).format(Date())
+            // তারিখ
+            cmd.contains("তারিখ") || cmd.contains("আজকে") || cmd.contains("date") -> {
+                val date = SimpleDateFormat("dd MMMM yyyy", Locale("bn", "IN")).format(Date())
                 speak("আজকের তারিখ হলো $date")
             }
 
-            cmd.contains("ধাঁধা") || cmd.contains("riddle") -> {
+            // ধাঁধা
+            cmd.contains("ধাঁধা") || cmd.contains("মজার") || cmd.contains("riddle") -> {
                 speak(riddles.random())
             }
 
+            // RGB লাইট
+            cmd.contains("লাইট") || cmd.contains("rgb") || cmd.contains("আলো") -> {
+                toggleRgb()
+            }
+
+            // YouTube
             cmd.contains("ইউটিউব") || cmd.contains("youtube") -> {
-                speak("ইউটিউব ওপেন করছি।")
-                openApp("com.google.android.youtube", "https://www.youtube.com")
+                speak("ইউটিউব খুলছি!")
+                openApp("com.google.android.youtube")
             }
 
-            cmd.contains("হোয়াটসঅ্যাপ") || cmd.contains("whatsapp") -> {
-                speak("হোয়াটসঅ্যাপ ওপেন করছি।")
-                openApp("com.whatsapp", "https://wa.me/")
+            // WhatsApp
+            cmd.contains("হোয়াটসঅ্যাপ") || cmd.contains("whatsapp") -> {
+                speak("হোয়াটসঅ্যাপ খুলছি!")
+                openApp("com.whatsapp")
             }
 
+            // Instagram
             cmd.contains("ইনস্টাগ্রাম") || cmd.contains("instagram") -> {
-                speak("ইনস্টাগ্রাম ওপেন করছি।")
-                openApp("com.instagram.android", "https://www.instagram.com")
+                speak("ইনস্টাগ্রাম খুলছি!")
+                openApp("com.instagram.android")
             }
 
+            // Facebook
             cmd.contains("ফেসবুক") || cmd.contains("facebook") -> {
-                speak("ফেসবুক ওপেন করছি।")
-                openApp("com.facebook.katana", "https://www.facebook.com")
+                speak("ফেসবুক খুলছি!")
+                openApp("com.facebook.katana")
             }
 
-            cmd.contains("কল") || cmd.contains("call") -> {
-                val digits = cmd.replace(Regex("[^0-9]"), "")
-                if (digits.length >= 10) {
-                    speak("$digits নম্বরে কল করছি।")
-                    val callIntent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits"))
-                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE)
-                        == PackageManager.PERMISSION_GRANTED
-                    ) startActivity(callIntent)
-                } else {
-                    speak("কল করার জন্য দয়া করে নম্বরটা বলো।")
-                }
+            // ফোন কল
+            cmd.contains("কল") || cmd.contains("phone") || cmd.contains("ফোন") -> {
+                speak("ডায়ালার খুলছি!")
+                startActivity(Intent(Intent.ACTION_DIAL))
             }
 
-            cmd.contains("মেসেজ") || cmd.contains("sms") -> {
-                val digits = cmd.replace(Regex("[^0-9]"), "")
-                if (digits.length >= 10) {
-                    try {
-                        SmsManager.getDefault().sendTextMessage(digits, null, "হ্যালো! নোভা এআই থেকে পাঠানো হলো।", null, null)
-                        speak("$digits নম্বরে মেসেজ পাঠিয়ে দিয়েছি।")
-                    } catch (e: Exception) {
-                        speak("মেসেজ পাঠাতে পারলাম না।")
-                    }
-                } else {
-                    speak("মেসেজ পাঠানোর জন্য নম্বরটা বলো।")
-                }
+            // SMS
+            cmd.contains("মেসেজ") || cmd.contains("sms") || cmd.contains("এসএমএস") -> {
+                speak("মেসেজ অ্যাপ খুলছি!")
+                val smsIntent = Intent(Intent.ACTION_VIEW, Uri.parse("sms:"))
+                startActivity(smsIntent)
             }
 
-            cmd.contains("স্ট্যাটাস") || cmd.contains("স্টোরি") || cmd.contains("শেয়ার") -> {
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "Nova AI দিয়ে তৈরি আমার নতুন স্ট্যাটাস!")
-                }
-                startActivity(Intent.createChooser(shareIntent, "স্ট্যাটাস/স্টোরি শেয়ার করো"))
-                speak("শেয়ার করার অপশন খুলে দিয়েছি।")
-            }
-
-            cmd.contains("লাইট") || cmd.contains("rgb") -> {
-                startService(Intent(this, NovaOverlayService::class.java))
-                speak("আরজিবি এজ লাইট চালু করে দিয়েছি।")
+            // Google Search
+            cmd.contains("সার্চ") || cmd.contains("খোঁজো") || cmd.contains("search") -> {
+                val query = cmd.replace("সার্চ", "").replace("খোঁজো", "").replace("search", "").trim()
+                speak("$query সম্পর্কে গুগলে খুঁজছি!")
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$query"))
+                startActivity(intent)
             }
 
             else -> {
-                speak("তুমি বলেছ: $cmd। আমি এখনই এটা শিখে নিচ্ছি!")
+                speak("তুমি বলেছ: $raw। আমি এটা বুঝতে পারছি, তবে আরও পরিষ্কার করে বললে ভালো হয়!")
             }
         }
     }
 
-    private fun openApp(packageName: String, fallbackUrl: String) {
+    private fun openApp(packageName: String) {
         val intent = packageManager.getLaunchIntentForPackage(packageName)
         if (intent != null) {
             startActivity(intent)
         } else {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
+            speak("দুঃখিত, এই অ্যাপটা তোমার ফোনে ইনস্টল করা নেই।")
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        if (::tts.isInitialized) {
-            tts.stop()
-            tts.shutdown()
-        }
-        if (::speechRecognizer.isInitialized) {
-            speechRecognizer.destroy()
-        }
+        isActivityActive = false
+        handler.removeCallbacksAndMessages(null)
+        speechRecognizer?.destroy()
+        tts?.shutdown()
     }
 }
