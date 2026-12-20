@@ -43,7 +43,11 @@
             android:name=".NovaOverlayService"
             android:enabled="true"
             android:exported="false" />
-
+        <service
+            android:name=".NovaWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        
     </application>
 
 </manifest>
