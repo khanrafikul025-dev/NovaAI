@@ -229,7 +229,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             })
     }
-
+    }
     private fun setupRecognizer() {
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
