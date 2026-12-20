@@ -83,6 +83,7 @@ class NovaOverlayService : Service() {
     }
 
     private fun showFloatingBubble() {
+       return
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
